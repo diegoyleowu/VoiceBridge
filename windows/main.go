@@ -6,17 +6,55 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 
+	"github.com/diegoyleowu/VoiceBridge/web"
 	"github.com/getlantern/systray"
 	"golang.org/x/sys/windows/registry"
 )
 
 //go:embed icon.png
 var iconPNG []byte
+
+var (
+	uiLang    = "en"
+	uiStrings = map[string]string{}
+)
+
+func initLocale() {
+	var all map[string]map[string]string
+	if err := json.Unmarshal(web.DesktopJSON, &all); err != nil {
+		return
+	}
+	raw := strings.ToLower(userLocale())
+	if strings.HasPrefix(raw, "zh") {
+		if strings.Contains(raw, "tw") || strings.Contains(raw, "hk") || strings.Contains(raw, "mo") || strings.Contains(raw, "hant") {
+			uiLang = "zh-TW"
+		} else {
+			uiLang = "zh"
+		}
+	} else if base := strings.SplitN(raw, "-", 2)[0]; all[base] != nil {
+		uiLang = base
+	}
+	if m := all[uiLang]; m != nil {
+		uiStrings = m
+	} else if m := all["en"]; m != nil {
+		uiLang = "en"
+		uiStrings = m
+	}
+}
+
+func tr(key, fallback string) string {
+	if v, ok := uiStrings[key]; ok && v != "" {
+		return v
+	}
+	return fallback
+}
 
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 
@@ -63,6 +101,7 @@ func setAutostart(on bool) {
 }
 
 func main() {
+	initLocale()
 	if !acquireSingleInstance() {
 		openPairPage() // already running: just show the QR code
 		return
@@ -75,11 +114,11 @@ func main() {
 func onReady(srv *server) {
 	systray.SetIcon(pngToICO(iconPNG, 64))
 	systray.SetTooltip("VoiceBridge")
-	pair := systray.AddMenuItem("手机扫码配对 · Pair phone", "")
-	auto := systray.AddMenuItemCheckbox("开机自启 · Start at login", "", autostartEnabled())
-	reset := systray.AddMenuItem("更换配对码并断开旧设备 · Reset pairing", "")
+	pair := systray.AddMenuItem(tr("menu_pair", "Pair phone"), "")
+	auto := systray.AddMenuItemCheckbox(tr("menu_autostart", "Start at login"), "", autostartEnabled())
+	reset := systray.AddMenuItem(tr("menu_reset", "Reset pairing"), "")
 	systray.AddSeparator()
-	quit := systray.AddMenuItem("退出 · Quit", "")
+	quit := systray.AddMenuItem(tr("menu_quit", "Quit VoiceBridge"), "")
 
 	go openPairPage()
 	go func() {

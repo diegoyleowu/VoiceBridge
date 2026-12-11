@@ -26,6 +26,7 @@ Desktop dictation is often mediocre, but your phone keyboard's voice input is ex
 - 🎙️ **Uses your phone keyboard's own voice input** – accuracy, punctuation and mixed-language dictation you already trust.
 - 🔒 **LAN only** – no cloud, no account, no telemetry. Protected by a random pairing code.
 - ⚡ **One tap to paste, one tap to send** – "Send" presses Enter for you, so you can run a whole conversation by voice.
+- 🌍 **20 languages built in (with RTL Arabic)** – phone page and Mac/Windows desktop UI automatically match your device language, with a manual switcher on the phone.
 - 🖥️ **macOS and Windows**, tiny native tray / menu-bar app.
 
 <p align="center">
@@ -107,18 +108,22 @@ GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -s -w" -o dist/VoiceB
 
 | Folder | What |
 | --- | --- |
-| `web/` | Phone page shared by both apps (English + 中文, auto-detected) |
+| `web/` | Phone page (`index.html`) and desktop translations (`desktop.json`) in 20 languages |
 | `mac/` | Swift menu-bar app |
 | `windows/` | Go tray app |
 
 Pushing a `v*` tag builds both apps on GitHub Actions and attaches them to a release.
 
+## Supported languages
+
+English, 简体中文, 繁體中文, Español, Português, Français, Deutsch, Italiano, Русский, Українська, Polski, Nederlands, Türkçe, العربية (RTL), हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, 日本語, 한국어.
+
 ## Roadmap
 
+- [x] Localized phone & desktop UI (20 languages, RTL support)
 - [ ] Linux support
 - [ ] Optional HTTPS / one-time pairing for extra safety
 - [ ] App allow/deny list
-- [ ] Localized desktop UI (the desktop apps are currently Chinese/English mixed)
 
 Ideas and pull requests are very welcome.
 

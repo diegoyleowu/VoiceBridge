@@ -14,7 +14,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O "$HERE/main.swift" -o "$APP/Contents/MacOS/VoiceBridge"
 sed "s/__VERSION__/${VERSION#v}/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 cp "$HERE/Mic.icns" "$APP/Contents/Resources/Mic.icns"
-cp "$ROOT/web/index.html" "$ROOT/web/mic.png" "$APP/Contents/Resources/"
+cp "$ROOT/web/index.html" "$ROOT/web/mic.png" "$ROOT/web/desktop.json" "$APP/Contents/Resources/"
 
 # Ad-hoc signature (no paid Apple developer account needed).
 codesign --force --deep --sign - "$APP"

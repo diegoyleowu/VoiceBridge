@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net"
 	"net/http"
 	"os"
@@ -239,17 +240,25 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 func (s *server) pairPage(w http.ResponseWriter) {
 	ip, _ := s.pairURL()
 	hardenHeaders(w, "text/html; charset=utf-8")
-	body := `<!doctype html><meta charset="utf-8"><title>VoiceBridge</title>
-<body style="font:16px system-ui;text-align:center;margin:40px;color:#102c28;background:#f2f5f3">
-<h2>用手机扫码连接 · Scan with your phone</h2>`
-	if ip == "" {
-		body += `<p>未检测到局域网，请先连接 Wi-Fi。<br>No LAN address found. Connect to Wi-Fi first.</p>`
-	} else {
-		body += fmt.Sprintf(`<img src="/qr.png" width="320" height="320" alt="QR" style="background:#fff;padding:12px;border-radius:16px">
-<p>手机和电脑需连接同一个 Wi-Fi，然后用手机浏览器扫码。<br>Phone and PC must be on the same Wi-Fi.</p>
-<p style="color:#526661">http://%s:%d/</p>`, ip, port)
+	dir := "ltr"
+	if uiLang == "ar" {
+		dir = "rtl"
 	}
-	body += `<script>setTimeout(()=>location.reload(),5000)</script></body>`
+	body := fmt.Sprintf(`<!doctype html><html lang="%s" dir="%s"><meta charset="utf-8"><title>VoiceBridge</title>
+<body style="font:16px system-ui,sans-serif;text-align:center;margin:40px auto;max-width:480px;color:#102c28;background:#f2f5f3">
+<h2>%s</h2>`, uiLang, dir, html.EscapeString(tr("win_title", "Scan with your phone")))
+	if ip == "" {
+		body += fmt.Sprintf(`<p>%s</p>`, html.EscapeString(tr("no_lan", "Connect to a Wi-Fi / local network first")))
+	} else {
+		body += fmt.Sprintf(`<p>%s</p>
+<img src="/qr.png" width="320" height="320" alt="QR" style="background:#fff;padding:12px;border-radius:16px">
+<p>%s</p>
+<p style="color:#526661" dir="ltr">http://%s:%d/</p>`,
+			html.EscapeString(tr("win_sub", "Put your phone and computer on the same Wi-Fi, then scan")),
+			html.EscapeString(tr("win_tip", "Click the target input box on the computer first, then use the mic on your phone keyboard")),
+			ip, port)
+	}
+	body += `<script>setTimeout(()=>location.reload(),5000)</script></body></html>`
 	_, _ = w.Write([]byte(body))
 }
 
@@ -297,36 +306,48 @@ func jsonBytes(v map[string]any) []byte {
 	return b
 }
 
+const shortcutName = "Ctrl+V"
+
+// resp builds an API response. `code` and `arg` let the phone page show the
+// message in its own language; `message` is a Chinese fallback.
+func resp(code, zh, arg string, extra map[string]any) []byte {
+	m := map[string]any{"code": code, "message": zh, "arg": arg, "key": shortcutName}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return jsonBytes(m)
+}
+
 func (s *server) action(a map[string]string) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	pid, target := foreground()
 	ready := pid != 0 && target != "" && !blockedApps[strings.ToLower(target)]
-	hint := "当前窗口不支持自动粘贴 · 请按 Ctrl+V"
+	hint := resp("no_autopaste", "当前窗口不支持自动粘贴 · 请按 Ctrl+V", "", map[string]any{"ready": ready, "target": target})
 	if ready {
-		hint = "将粘贴到 " + target + " 当前输入框"
+		hint = resp("will_paste", "将粘贴到 "+target+" 当前输入框", target, map[string]any{"ready": ready, "target": target})
 	}
 	if a["action"] == "status" {
-		return jsonBytes(map[string]any{"ready": ready, "message": hint, "target": target})
+		return hint
 	}
 
 	id := a["id"]
 	if id == "" || len(id) >= 100 {
-		return jsonBytes(map[string]any{"message": "请求无效"})
+		return resp("invalid", "请求无效", "", nil)
 	}
 	if saved, ok := s.recent[id]; ok {
 		return saved
 	}
 	if a["target"] != target {
-		return jsonBytes(map[string]any{"message": "电脑当前窗口是「" + target + "」，已同步，请再点一次"})
+		return resp("window_changed", "电脑当前窗口是「"+target+"」，已同步，请再点一次", target, nil)
 	}
 	gap := 450 * time.Millisecond
 	if a["action"] == "send" {
 		gap = 150 * time.Millisecond
 	}
 	if time.Since(s.lastWrite) <= gap {
-		return jsonBytes(map[string]any{"message": "操作太快，请稍等再试"})
+		return resp("too_fast", "操作太快，请稍等再试", "", nil)
 	}
 
 	var result []byte
@@ -334,10 +355,10 @@ func (s *server) action(a map[string]string) []byte {
 	case "paste":
 		text := a["text"]
 		if text == "" || len(text) > 48000 {
-			return jsonBytes(map[string]any{"message": "请分段输入"})
+			return resp("split_text", "请分段输入", "", nil)
 		}
 		if !setClipboard(text) {
-			return jsonBytes(map[string]any{"message": "剪贴板忙，请重试"})
+			return resp("clipboard_busy", "剪贴板忙，请重试", "", nil)
 		}
 		s.token = ""
 		if ready {
@@ -351,20 +372,20 @@ func (s *server) action(a map[string]string) []byte {
 				}
 			}(pid)
 		}
-		msg := "已复制到电脑，请按 Ctrl+V 粘贴"
+		code, msg := "copied", "已复制到电脑，请按 Ctrl+V 粘贴"
 		if ready {
-			msg = "已粘贴到 " + target + "，请核对文字"
+			code, msg = "pasted", "已粘贴到 "+target+"，请核对文字"
 		}
-		result = jsonBytes(map[string]any{"ok": true, "receipt": s.token, "message": msg})
+		result = resp(code, msg, target, map[string]any{"ok": true, "receipt": s.token})
 	case "send":
 		if !ready || pid != s.recipient || time.Now().After(s.deadline) || s.token == "" || a["receipt"] != s.token {
-			return jsonBytes(map[string]any{"message": "窗口已切换或操作超时，请在电脑上确认发送"})
+			return resp("expired", "窗口已切换或操作超时，请在电脑上确认发送", "", nil)
 		}
 		s.token = ""
 		pressEnter()
-		result = jsonBytes(map[string]any{"ok": true, "message": "已按回车"})
+		result = resp("enter_pressed", "已按回车", "", map[string]any{"ok": true})
 	default:
-		return jsonBytes(map[string]any{"message": "无效操作"})
+		return resp("bad_action", "无效操作", "", nil)
 	}
 
 	s.lastWrite = time.Now()

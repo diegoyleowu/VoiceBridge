@@ -22,14 +22,15 @@ var (
 	procSetClipboardData         = user32.NewProc("SetClipboardData")
 	procSendInput                = user32.NewProc("SendInput")
 
-	procGlobalAlloc    = kernel32.NewProc("GlobalAlloc")
-	procGlobalFree     = kernel32.NewProc("GlobalFree")
-	procGlobalLock     = kernel32.NewProc("GlobalLock")
-	procGlobalUnlock   = kernel32.NewProc("GlobalUnlock")
-	procOpenProcess    = kernel32.NewProc("OpenProcess")
-	procCloseHandle    = kernel32.NewProc("CloseHandle")
-	procQueryImageName = kernel32.NewProc("QueryFullProcessImageNameW")
-	procCreateMutexW   = kernel32.NewProc("CreateMutexW")
+	procGlobalAlloc          = kernel32.NewProc("GlobalAlloc")
+	procGlobalFree           = kernel32.NewProc("GlobalFree")
+	procGlobalLock           = kernel32.NewProc("GlobalLock")
+	procGlobalUnlock         = kernel32.NewProc("GlobalUnlock")
+	procOpenProcess          = kernel32.NewProc("OpenProcess")
+	procCloseHandle          = kernel32.NewProc("CloseHandle")
+	procQueryImageName       = kernel32.NewProc("QueryFullProcessImageNameW")
+	procCreateMutexW         = kernel32.NewProc("CreateMutexW")
+	procGetUserDefaultLocale = kernel32.NewProc("GetUserDefaultLocaleName")
 )
 
 const (
@@ -154,6 +155,16 @@ func pressPaste() {
 
 func pressEnter() {
 	sendKeys([]input{keyEvent(vkReturn, false), keyEvent(vkReturn, true)})
+}
+
+// userLocale returns the Windows UI locale name (e.g. "en-US", "zh-CN", "ar-SA").
+func userLocale() string {
+	buf := make([]uint16, 85) // LOCALE_NAME_MAX_LENGTH
+	r, _, _ := procGetUserDefaultLocale.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if r == 0 {
+		return "en"
+	}
+	return syscall.UTF16ToString(buf)
 }
 
 // acquireSingleInstance returns false if another VoiceBridge is already running.

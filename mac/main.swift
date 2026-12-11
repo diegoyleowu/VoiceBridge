@@ -5,6 +5,22 @@ import CoreImage
 let port = 48627
 let defaults = UserDefaults.standard
 let page = try! Data(contentsOf: Bundle.main.url(forResource:"index",withExtension:"html")!)
+let strings: [String:String] = {
+    guard let url = Bundle.main.url(forResource:"desktop",withExtension:"json"),
+          let data = try? Data(contentsOf:url),
+          let all = try? JSONDecoder().decode([String:[String:String]].self,from:data) else {return [:]}
+    for raw in Locale.preferredLanguages {
+        let lower = raw.lowercased()
+        if lower.hasPrefix("zh") {
+            let k = (lower.contains("tw") || lower.contains("hk") || lower.contains("mo") || lower.contains("hant")) ? "zh-TW" : "zh"
+            if let hit = all[k] {return hit}
+        }
+        let base = String(lower.split(separator:"-").first ?? "")
+        if let hit = all[base] {return hit}
+    }
+    return all["en"] ?? [:]
+}()
+func t(_ k:String,_ fallback:String)->String {strings[k] ?? fallback}
 func address() -> String {
     var head: UnsafeMutablePointer<ifaddrs>?
     guard getifaddrs(&head)==0 else {return ""}
@@ -31,6 +47,13 @@ func address() -> String {
     return fallback
 }
 func json(_ obj:[String:Any])->Data {try! JSONSerialization.data(withJSONObject:obj)}
+/// API response with a machine-readable `code`/`arg`/`key` so the phone page can
+/// show the message in its own language; `message` is a Chinese fallback.
+func resp(_ code:String,_ zh:String,_ arg:String="",_ extra:[String:Any]=[:])->Data {
+    var m:[String:Any]=["code":code,"message":zh,"arg":arg,"key":"⌘V"]
+    for (k,v) in extra {m[k]=v}
+    return json(m)
+}
 func press(_ code:CGKeyCode, _ flags:CGEventFlags) {
     let src=CGEventSource(stateID:.privateState)
     for down in [true,false] {
@@ -59,11 +82,16 @@ class Receiver:NSObject,NSApplicationDelegate {
         tray.button?.image=NSImage(systemSymbolName:"mic.fill",accessibilityDescription:"VoiceBridge")
         tray.button?.toolTip="VoiceBridge"
         let menu=NSMenu()
-        for (name,action) in [("手机扫码配对",#selector(show)),("开启辅助功能",#selector(permission)),("更换配对码并断开旧设备",#selector(reset)),("退出 VoiceBridge",#selector(quit))] {
+        for (name,action) in [
+            (t("menu_pair","Pair phone"),#selector(show)),
+            (t("menu_ax","Enable Accessibility"),#selector(permission)),
+            (t("menu_reset","Reset pairing"),#selector(reset)),
+            (t("menu_quit","Quit VoiceBridge"),#selector(quit))
+        ] {
             menu.addItem(withTitle:name,action:action,keyEquivalent:"").target=self
         }
         tray.menu=menu
-        window=NSWindow(contentRect:NSRect(x:0,y:0,width:390,height:472),styleMask:[.titled,.closable],backing:.buffered,defer:false)
+        window=NSWindow(contentRect:NSRect(x:0,y:0,width:420,height:486),styleMask:[.titled,.closable],backing:.buffered,defer:false)
         window.title="VoiceBridge";window.isReleasedWhenClosed=false;window.center()
         connect()
         Timer.scheduledTimer(withTimeInterval:2,repeats:true){[weak self] _ in
@@ -88,30 +116,31 @@ class Receiver:NSObject,NSApplicationDelegate {
         _=AXIsProcessTrustedWithOptions(opts)
     }
     @objc func show(){
-        let view=NSView(frame:NSRect(x:0,y:0,width:390,height:472))
+        let view=NSView(frame:NSRect(x:0,y:0,width:420,height:486))
         window.contentView=view
-        func label(_ text:String,_ y:Int,_ size:CGFloat){
-            let f=NSTextField(labelWithString:text);f.alignment = .center
+        func label(_ text:String,_ y:Int,_ size:CGFloat,_ h:Int=34){
+            let f=NSTextField(wrappingLabelWithString:text);f.alignment = .center
             f.font = .systemFont(ofSize:size,weight:size>17 ? .semibold:.regular)
-            f.frame=NSRect(x:5,y:y,width:380,height:28);view.addSubview(f)
+            f.maximumNumberOfLines=2
+            f.frame=NSRect(x:16,y:y,width:388,height:h);view.addSubview(f)
         }
-        label("用 vivo 手机扫码连接",422,21)
-        label("手机和 Mac 连接同一个 Wi-Fi，用浏览器打开",391,14)
+        label(t("win_title","Scan with your phone"),434,20,30)
+        label(t("win_sub","Put your phone and computer on the same Wi-Fi, then scan"),394,13,36)
         if !ip.isEmpty,listener?.state == .ready {
             let f=CIFilter(name:"CIQRCodeGenerator")!
             f.setValue(Data((url+"#"+key).utf8),forKey:"inputMessage")
             f.setValue("M",forKey:"inputCorrectionLevel")
             let ci=f.outputImage!.transformed(by:CGAffineTransform(scaleX:6,y:6))
-            let qr=NSImageView(frame:NSRect(x:65,y:136,width:260,height:260))
+            let qr=NSImageView(frame:NSRect(x:80,y:134,width:260,height:260))
             qr.wantsLayer=true;qr.layer?.backgroundColor=NSColor.white.cgColor
             qr.image=NSImage(cgImage:CIContext().createCGImage(ci,from:ci.extent)!,size:ci.extent.size)
             qr.imageScaling = .scaleNone;view.addSubview(qr)
-            label("已就绪 · "+ip,108,14)
-        }else{label(ip.isEmpty ? "请连接局域网":"正在启动，请稍候",235,16)}
-        label("先点 Mac 输入框，再用手机键盘的麦克风说话",80,14)
+            label(t("ready","Ready · {ip}").replacingOccurrences(of:"{ip}",with:ip),104,13,24)
+        }else{label(ip.isEmpty ? t("no_lan","Connect to Wi-Fi first"):t("starting","Starting, please wait…"),240,15,36)}
+        label(t("win_tip","Click the target input box on the computer first, then use the mic on your phone keyboard"),68,13,36)
         let trusted=AXIsProcessTrusted(); lastTrusted=trusted
-        let b=NSButton(title:trusted ? "已开启自动粘贴":"开启自动粘贴 · 辅助功能",target:self,action:#selector(permission))
-        b.frame=NSRect(x:70,y:33,width:250,height:36);view.addSubview(b)
+        let b=NSButton(title:trusted ? t("btn_ax_on","Auto-paste enabled"):t("btn_ax_off","Enable auto-paste · Accessibility"),target:self,action:#selector(permission))
+        b.frame=NSRect(x:55,y:24,width:310,height:36);view.addSubview(b)
         window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
     }
     func connect(){
@@ -176,20 +205,20 @@ class Receiver:NSObject,NSApplicationDelegate {
         let bid=front?.bundleIdentifier ?? ""
         let ready=trusted && front != nil && !blocked.contains(bid) && target != "VoiceBridge" && target != "访达" && target != "Finder"
         let pid=front?.processIdentifier ?? 0
-        let hint = !trusted ? "未开辅助功能 · 输入后在 Mac 按 ⌘V" : (ready ? "将粘贴到 "+target+" 当前输入框" : "当前窗口不支持自动粘贴 · 请按 ⌘V")
-        if a["action"]=="status"{return json(["ready":ready,"message":hint,"target":target])}
-        guard let id=a["id"],id.count<100 else{return json(["message":"请求无效"])}
+        let hint:Data = !trusted ? resp("no_ax","未开辅助功能 · 输入后在 Mac 按 ⌘V","",["ready":ready,"target":target]) : (ready ? resp("will_paste","将粘贴到 "+target+" 当前输入框",target,["ready":ready,"target":target]) : resp("no_autopaste","当前窗口不支持自动粘贴 · 请按 ⌘V","",["ready":ready,"target":target]))
+        if a["action"]=="status"{return hint}
+        guard let id=a["id"],id.count<100 else{return resp("invalid","请求无效")}
         if let saved=recent[id]{return saved}
-        guard a["target"]==target else{return json(["message":"Mac 当前窗口是「\(target)」，已同步，请再点一次"])}
+        guard a["target"]==target else{return resp("window_changed","Mac 当前窗口是「\(target)」，已同步，请再点一次",target)}
         let minGap = a["action"]=="send" ? 0.15 : 0.45
-        guard Date().timeIntervalSince(lastWrite)>minGap else{return json(["message":"操作太快，请稍等再试"])}
+        guard Date().timeIntervalSince(lastWrite)>minGap else{return resp("too_fast","操作太快，请稍等再试")}
         var result:Data
         switch a["action"]{
         case "paste":
-            guard let text=a["text"],!text.isEmpty,text.utf8.count<=48000 else{return json(["message":"请分段输入"])}
+            guard let text=a["text"],!text.isEmpty,text.utf8.count<=48000 else{return resp("split_text","请分段输入")}
             let paste=NSPasteboard.general
             paste.clearContents()
-            guard paste.setString(text,forType:.string) else{return json(["message":"剪贴板忙，请重试"])}
+            guard paste.setString(text,forType:.string) else{return resp("clipboard_busy","剪贴板忙，请重试")}
             token=""
             if ready && pid>0 {
                 recipient=pid;token=UUID().uuidString;deadline=Date().addingTimeInterval(90)
@@ -198,11 +227,11 @@ class Receiver:NSObject,NSApplicationDelegate {
                     press(9,.maskCommand)
                 }
             }
-            result=json(["ok":true,"receipt":token,"message":ready ? "已粘贴到 "+target+"，请核对文字":"已复制到 Mac，请按 ⌘V 粘贴"])
+            result=ready ? resp("pasted","已粘贴到 "+target+"，请核对文字",target,["ok":true,"receipt":token]) : resp("copied","已复制到 Mac，请按 ⌘V 粘贴",target,["ok":true,"receipt":token])
         case "send":
-            guard ready,pid>0,pid==recipient,Date()<deadline,!token.isEmpty,a["receipt"]==token else{return json(["message":"窗口已切换或操作超时，请在 Mac 确认发送"])}
-            token="";press(36,[]);result=json(["ok":true,"message":"已按回车"])
-        default:return json(["message":"无效操作"])
+            guard ready,pid>0,pid==recipient,Date()<deadline,!token.isEmpty,a["receipt"]==token else{return resp("expired","窗口已切换或操作超时，请在 Mac 确认发送")}
+            token="";press(36,[]);result=resp("enter_pressed","已按回车","",["ok":true])
+        default:return resp("bad_action","无效操作")
         }
         lastWrite=Date()
         if recent.count>80{recent.removeAll()}

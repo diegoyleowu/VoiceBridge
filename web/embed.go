@@ -8,3 +8,6 @@ var IndexHTML []byte
 
 //go:embed mic.png
 var MicPNG []byte
+
+//go:embed desktop.json
+var DesktopJSON []byte
