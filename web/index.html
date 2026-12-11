@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#f2f5f3"><link rel="icon" href="/mic.png" sizes="512x512" type="image/png"><link rel="apple-touch-icon" href="/mic.png"><title>VoiceBridge</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f3;color:#102c28;font:16px/1.55 system-ui,sans-serif}main{max-width:590px;margin:auto;padding:clamp(14px,5vh,48px) 18px 16px}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{font-size:23px;display:flex;align-items:center;gap:10px;margin:0}svg{width:32px;color:#007663}small,output,#state{font-size:14px;color:#526661}#state{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#state:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#a36c15;margin-right:7px}.ok:before{background:#09865a!important}section{background:white;margin:22px 0 14px;border:1px solid #d3e0dc;border-radius:20px;padding:16px 15px 6px;box-shadow:0 5px 25px #153e3007}section:focus-within{border-color:#248771}textarea{resize:none;width:100%;height:clamp(138px,32dvh,330px);font:inherit;font-size:19px;line-height:1.6;color:inherit;outline:none;border:none;background:transparent;padding:0}textarea::placeholder{color:#647571}button{font:inherit;color:#15584c;border:0;border-radius:14px;background:transparent;min-height:46px;padding:0 10px;cursor:pointer;touch-action:manipulation}button:active{background:#e1ede7}button:disabled{opacity:.48;cursor:default}nav{border-top:1px solid #e8eeeb;padding-top:3px}nav div{display:flex}footer button{background:#dfeae6;font-weight:600;flex:1;min-height:54px}#paste{flex:1.8;background:#006957;color:white}output{display:block;margin-top:14px;min-height:43px}p{margin:8px 0;color:#526661;font-size:14px}#restore{padding:0;min-height:36px} [hidden]{display:none!important}@media(max-height:560px){main{padding-top:8px}section{margin:8px 0}textarea{height:25dvh}output{margin:6px 0;min-height:24px}p{display:none}}
+</style>
+<main><header><h1><img src="/mic.png" width="32" height="32" style="border-radius:9px" alt="">VoiceBridge</h1><span id="state">连接中</span></header>
+<section><textarea id="draft" aria-label="输入文字" placeholder="点这里，再按手机键盘上的麦克风说话"></textarea>
+<nav><small id="count">0 字</small><div><button id="undo">撤销</button><button id="clear">清空</button><button id="newline">换行 ↵</button></div></nav></section>
+<footer><button id="paste" disabled>输入到电脑</button><button id="send" disabled>发送消息</button></footer>
+<output id="msg" role="status"></output><button id="restore" hidden>恢复上一段</button>
+<p>先点选 电脑 上的目标输入框。输入后可继续说下一段，点「发送消息」才会模拟回车。</p></main>
+<script>
+const el=id=>document.getElementById(id), box=el('draft'),state=el('state'),msg=el('msg');
+let key=location.hash.slice(1)||(()=>{try{return localStorage.getItem('key')||''}catch{return ''}})();
+if(location.hash){try{localStorage.setItem('key',key)}catch{}history.replaceState(null,'','/')}
+let active='',ready=false,busy=false,receipt='',last='',before='',previous='',online=false;
+function refresh(){
+ el('count').textContent=Array.from(box.value).length+' 字';
+ el('paste').disabled=busy||!online||!box.value.trim();
+ el('send').disabled=busy||!ready||!receipt||!!box.value;
+ el('restore').hidden=!last||!!box.value;
+}
+async function call(action,data={}){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+ try{
+ const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Pair':key},body:JSON.stringify({action,...data}),signal:controller.signal});
+ if(!res.ok)throw Error(res.status===403?'请重新扫描 电脑 上的配对码':'连接失败');
+ return await res.json()
+ }finally{clearTimeout(timer)}
+}
+async function check(){
+ if(busy)return;
+ try{if(!key)throw Error('请扫描 电脑 菜单栏中的配对码');
+ const r=await call('status');if(busy)return;
+ if(active!==r.target)receipt='';
+ active=r.target;ready=r.ready;online=true;state.className='ok';state.textContent=active||'已连接 电脑';
+ if(!msg.textContent||msg.dataset.auto==='1'){msg.textContent=r.message;msg.dataset.auto='1'}
+ }catch(e){online=ready=false;state.className='';state.textContent='未连接';msg.textContent=e.message.includes('扫')?e.message:'请确认手机与 电脑 使用同一 Wi-Fi';msg.dataset.auto='1'}
+ refresh()
+}
+function note(t){msg.textContent=t;msg.dataset.auto='0'}
+async function perform(action){
+ if(busy)return;
+ const text=box.value;busy=true;refresh();
+ try{let r=await call(action,{text,target:active,receipt,id:Date.now()+'-'+Math.random()});
+ note(r.message);
+ if(r.ok){receipt=r.receipt||'';if(action==='paste'){last=text;if(box.value===text)box.value='';previous=box.value;before=''}}
+ }catch(e){note('连接中断，请先看 电脑 是否已收到，再决定是否重试。')}
+ finally{busy=false;refresh();check()}
+}
+box.onbeforeinput=()=>{before=box.value};
+box.oninput=()=>{previous=before;refresh()};
+function change(t){previous=box.value;box.value=t;box.focus();refresh()}
+el('undo').onclick=()=>change(previous);el('clear').onclick=()=>change('');
+el('restore').onclick=()=>change(last);
+el('newline').onclick=()=>{previous=box.value;box.setRangeText('\n',box.selectionStart,box.selectionEnd,'end');box.focus();refresh()};
+el('paste').onclick=()=>perform('paste');el('send').onclick=()=>perform('send');
+for(const b of document.querySelectorAll('button'))b.onmousedown=e=>e.preventDefault();
+check();setInterval(()=>{if(!document.hidden)check()},1000);window.onfocus=check;
+</script></html>
