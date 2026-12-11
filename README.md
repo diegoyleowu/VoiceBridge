@@ -1,53 +1,101 @@
-# VoiceBridge
+<p align="center">
+  <img src="docs/hero.svg" alt="VoiceBridge – talk to your phone, type on your computer" width="100%">
+</p>
 
-**Use your phone's voice typing to type on your computer.** Scan a QR code, talk into your phone keyboard, and the text lands in whatever input box is focused on your Mac or Windows PC (ChatGPT, Claude, Antigravity, VS Code, WeChat, Notes…).
+<p align="center">
+  <b>Use your phone's voice typing to type on your Mac or Windows PC.</b><br>
+  Scan a QR code, talk into your phone keyboard, and the text lands in whatever input box is focused on your computer.
+</p>
 
-**用手机的语音输入，直接打字到电脑上。** 手机扫码，用手机键盘的麦克风说话，文字就会进入电脑上当前光标所在的输入框。
+<p align="center">
+  <a href="../../releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/diegoyleowu/VoiceBridge?color=0a8f6f"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey">
+  <a href="../../actions/workflows/build.yml"><img alt="Build" src="https://github.com/diegoyleowu/VoiceBridge/actions/workflows/build.yml/badge.svg"></a>
+</p>
 
-- No app on the phone – just a web page in your phone browser. 手机端不用装 App，浏览器打开即可。
-- Phone voice recognition is usually much better than desktop dictation, in any language your phone keyboard supports. 沿用手机输入法自带的语音识别，中英混输都行。
-- Works over your local Wi-Fi only; nothing goes through the internet. 只走局域网，不经过互联网。
-- Mac and Windows. 支持 macOS 和 Windows。
+<p align="center"><a href="README.zh-CN.md">简体中文</a> · English</p>
 
-## Download 下载
+---
 
-Grab the latest build from the [Releases](../../releases) page:
+## Why
 
-| System | File |
-| --- | --- |
-| Windows 10/11 (x64) | `VoiceBridge-windows-x64.zip` |
-| macOS 12+ | `VoiceBridge-macos.zip` |
+Desktop dictation is often mediocre, but your phone keyboard's voice input is excellent in dozens of languages. VoiceBridge connects the two: **dictate on the phone, get the text on the computer** – into ChatGPT, Claude, Gemini, Cursor, VS Code, a terminal, WeChat, Notes… anything with a text cursor.
 
-### Windows
-1. Unzip and double-click `VoiceBridge.exe`. A tray icon appears and your browser opens a QR code.
-2. The first time, Windows Firewall asks whether to allow it – tick **Private networks** and allow, otherwise the phone cannot connect.
-3. SmartScreen may say "Windows protected your PC" because the app is not code-signed: click **More info → Run anyway**.
+- 📱 **Nothing to install on the phone** – it's a web page, scanned from a QR code.
+- 🎙️ **Uses your phone keyboard's own voice input** – accuracy, punctuation and mixed-language dictation you already trust.
+- 🔒 **LAN only** – no cloud, no account, no telemetry. Protected by a random pairing code.
+- ⚡ **One tap to paste, one tap to send** – "Send" presses Enter for you, so you can run a whole conversation by voice.
+- 🖥️ **macOS and Windows**, tiny native tray / menu-bar app.
 
-### macOS
-1. Unzip, drag `VoiceBridge.app` to Applications and open it. The app is not notarized, so the first time use **right-click → Open**.
-2. Allow local network access when asked.
-3. Click **开启自动粘贴 · 辅助功能** and enable VoiceBridge in *System Settings → Privacy & Security → Accessibility*. Without it the text is only copied to the clipboard and you press ⌘V yourself.
+<p align="center">
+  <img src="docs/phone-en.png" alt="VoiceBridge phone page" width="300">
+</p>
 
-## Use 使用方法
+## How it works
 
-1. Connect the phone and computer to the **same Wi-Fi**.
-2. Scan the QR code with the phone (tray / menu bar icon → *Pair phone*). Open the link in the phone browser.
-3. Click the target input box on the computer.
-4. On the phone, tap the text area, press the microphone on the phone keyboard and speak.
-5. Tap **输入到电脑** to paste the text into the focused box. Tap **发送消息** to press Enter (no confirmation).
+```text
+ phone keyboard mic ──► phone browser ──(Wi-Fi, HTTP + pairing code)──► VoiceBridge on your computer
+                                                                             │
+                                          sets clipboard, then presses Ctrl/⌘+V (and Enter on "Send")
+                                                                             ▼
+                                                                focused input box on your computer
+```
 
-If the foreground app doesn't support automatic paste (Finder, desktop, system windows, or an elevated/administrator window on Windows), the text is just copied and you press ⌘V / Ctrl+V.
+## Quick start
 
-## Security 安全说明
+1. Download the latest build from **[Releases](../../releases/latest)**:
 
-VoiceBridge opens a small HTTP server on your LAN (port `48627`) that can paste text and press Enter on your computer, so please read this:
+   | System | File |
+   | --- | --- |
+   | Windows 10/11 (x64) | `VoiceBridge-windows-x64.zip` |
+   | macOS 12+ | `VoiceBridge-macos.zip` |
 
-- The server only answers requests that carry the **random pairing code** from the QR code (header `X-Pair`), and rejects wrong `Host`/`Origin` headers.
-- The QR code contains the pairing code – don't share screenshots of it. Use *Reset pairing* from the tray/menu to invalidate all phones.
-- Traffic is plain HTTP on your LAN. **Only use it on Wi-Fi you trust**, not on public/shared networks.
-- It never reads your screen or your files; it only writes to the clipboard and simulates ⌘V/Ctrl+V and Enter.
+2. Start VoiceBridge. A QR code appears (tray / menu-bar icon → *Pair phone*).
+3. Put your phone and computer on the **same Wi-Fi**, scan the QR code, open the link.
+4. Click an input box on your computer, tap the text area on the phone, press the 🎤 on the phone keyboard and talk.
+5. Tap **Type on computer**. Tap **Send (Enter)** to submit.
 
-## Build from source 从源码构建
+<details>
+<summary><b>Windows notes</b></summary>
+
+- Windows Firewall asks the first time: allow **Private networks**, otherwise the phone can't connect.
+- SmartScreen may warn because the app isn't code-signed: **More info → Run anyway**.
+- If the foreground app runs *as administrator*, Windows blocks simulated keys; the text is then only copied and you press `Ctrl+V` yourself.
+- Tray menu: pair phone, start at login, reset pairing, quit.
+- Status: **beta** – the Windows build is new, please [report issues](../../issues).
+</details>
+
+<details>
+<summary><b>macOS notes</b></summary>
+
+- The app isn't notarized: **right-click → Open** the first time.
+- Allow *local network* access when asked.
+- Enable VoiceBridge in *System Settings → Privacy & Security → Accessibility* so it can press ⌘V / Return. Without it, text is only copied to the clipboard.
+</details>
+
+## FAQ
+
+**Does it work over mobile data or outside my home?** No, by design: the phone and the computer must be on the same local network.
+
+**Which phones work?** Any phone with a browser and a voice-capable keyboard – Android (Gboard, vivo/Xiaomi/Huawei keyboards, iFlytek, WeChat keyboard…) and iPhone.
+
+**Is my voice sent to your server?** There is no server. Speech recognition is done by your phone keyboard; VoiceBridge only receives the resulting text over your LAN.
+
+**How is this different from KDE Connect / Remote Mouse?** Those need an app on the phone and are built around remote control. VoiceBridge is a single-purpose "phone dictation → computer cursor" tool that works from a browser.
+
+**It pastes into the wrong window / doesn't paste.** It pastes into the window that has focus on the computer when you tap the button. Finder, the desktop and system dialogs are excluded; in that case the text is only copied.
+
+## Security
+
+VoiceBridge opens a small HTTP server on your LAN (port `48627`) that can paste text and press Enter on your computer:
+
+- Requests must carry the random **pairing code** from the QR code (`X-Pair` header), and wrong `Host` / `Origin` headers are rejected.
+- Don't share screenshots of the QR code. Use *Reset pairing* to invalidate all phones.
+- Traffic is plain HTTP. **Only use it on Wi-Fi you trust**, not on public networks.
+- It never reads your screen or files; it only writes the clipboard and simulates Ctrl/⌘+V and Enter.
+
+## Build from source
 
 ```bash
 # Windows exe (cross-compiles from any OS with Go installed)
@@ -57,12 +105,25 @@ GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -s -w" -o dist/VoiceB
 ./mac/build.sh
 ```
 
-Layout: `web/` is the phone page shared by both versions, `mac/` is the Swift menu-bar app, `windows/` is the Go tray app. GitHub Actions builds both and attaches them to a release when you push a `v*` tag.
+| Folder | What |
+| --- | --- |
+| `web/` | Phone page shared by both apps (English + 中文, auto-detected) |
+| `mac/` | Swift menu-bar app |
+| `windows/` | Go tray app |
 
-## Contributing
+Pushing a `v*` tag builds both apps on GitHub Actions and attaches them to a release.
 
-Issues and pull requests are welcome – especially Linux support, a phone page translation, and tests on more Windows apps.
+## Roadmap
+
+- [ ] Linux support
+- [ ] Optional HTTPS / one-time pairing for extra safety
+- [ ] App allow/deny list
+- [ ] Localized desktop UI (the desktop apps are currently Chinese/English mixed)
+
+Ideas and pull requests are very welcome.
 
 ## License
 
 [MIT](LICENSE)
+
+If VoiceBridge saves you time, a ⭐ on GitHub helps others find it.
